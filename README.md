@@ -47,7 +47,6 @@ js/matcher.js               Pure normalization, scoring and match suggestion fun
 js/lifecycle.js             Recovered-item retention and expiry rules
 js/storage.js               Guarded localStorage helpers
 images/                     One distinct local JPG photo for every demo card
-.github/workflows/deploy.yml  GitHub Pages deployment workflow
 ```
 
 The demo board includes 12 lost reports and 8 found reports, including notes for earbuds, scarves, a bottle, shoes, a watch, a camera, sunglasses, bags, headphones, an umbrella, and a notebook. Each of the 20 demo cards has its own local JPG from `images/`, downloaded from [Unsplash](https://unsplash.com/license). Existing saved boards get only missing demo records, and demo photos are refreshed without changing post status; existing user posts are kept.
@@ -101,7 +100,3 @@ The matcher is intentionally explainable and pure: its functions have no DOM or 
 - Explore opt-in image similarity, with explicit privacy and consent controls.
 - Add a secure backend for moderated, cross-device posts and controlled contact exchange.
 - Add editing, expiry/archival policies, and pagination as the board grows.
-
-## Deploy to GitHub Pages
-
-The included GitHub Actions workflow publishes the repository root to GitHub Pages when changes are pushed to `main` (and supports manual runs). In GitHub, enable **Settings → Pages → Build and deployment → GitHub Actions**. 

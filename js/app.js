@@ -205,6 +205,71 @@ const DEMO_ITEMS = [
     image: "images/headphones.jpg",
     status: "active",
     createdAt: "2026-12-19T07:45:00.000Z"
+  },
+  {
+    id: "demo-lost-scarf",
+    type: "lost",
+    title: "Lost wool scarf",
+    category: "Clothing",
+    description: "Soft knitted scarf with a short fringe and a tiny stitched label.",
+    date: "2026-12-15",
+    location: "Central library",
+    contact: "scarf.owner@example.edu",
+    image: "images/lost-scarf.jpg",
+    status: "active",
+    createdAt: "2026-12-20T08:00:00.000Z"
+  },
+  {
+    id: "demo-lost-backpack",
+    type: "lost",
+    title: "Lost campus backpack",
+    category: "Bags",
+    description: "Daypack with a padded laptop sleeve and a small stitched logo.",
+    date: "2026-12-17",
+    location: "Library reading room",
+    contact: "backpack.owner@example.edu",
+    image: "images/lost-backpack.jpg",
+    status: "active",
+    createdAt: "2026-12-20T08:10:00.000Z"
+  },
+  {
+    id: "demo-lost-headphones",
+    type: "lost",
+    title: "Lost over-ear headphones",
+    category: "Electronics",
+    description: "Black padded headset with a coiled cable.",
+    date: "2026-12-17",
+    location: "Media lab",
+    contact: "headphones.owner@example.edu",
+    image: "images/lost-headphones.jpg",
+    status: "active",
+    createdAt: "2026-12-20T08:20:00.000Z"
+  },
+  {
+    id: "demo-lost-umbrella",
+    type: "lost",
+    title: "Lost black folding umbrella",
+    category: "Other",
+    description: "Compact umbrella with a hooked handle and a wrist strap.",
+    date: "2026-12-19",
+    location: "Lecture hall",
+    contact: "umbrella.owner@example.edu",
+    image: "images/lost-umbrella.jpg",
+    status: "active",
+    createdAt: "2026-12-20T08:30:00.000Z"
+  },
+  {
+    id: "demo-lost-notebook",
+    type: "lost",
+    title: "Lost spiral notebook",
+    category: "Books & notes",
+    description: "White spiral notebook with lecture notes inside.",
+    date: "2026-12-19",
+    location: "Lecture hall",
+    contact: "notebook.owner@example.edu",
+    image: "images/lost-notebook.jpg",
+    status: "active",
+    createdAt: "2026-12-20T08:40:00.000Z"
   }
 ];
 

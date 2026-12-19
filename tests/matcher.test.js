@@ -67,6 +67,43 @@ test("suggests the seeded camera, wristwatch, and sunglasses pairs", () => {
   }
 });
 
+test("suggests matches for the new scarf, backpack, and headphones reports", () => {
+  const pairs = [
+    [
+      { ...lostEarbuds, title: "Lost wool scarf", description: "Soft knitted scarf with a fringe.", category: "Clothing", date: "2026-12-15", location: "Central library" },
+      { ...foundAirPods, title: "Navy wool scarf", description: "A soft knitted scarf left folded on a chair.", category: "Clothing", date: "2026-12-16", location: "Central library" }
+    ],
+    [
+      { ...lostEarbuds, title: "Lost campus backpack", description: "Daypack with a padded laptop sleeve.", category: "Bags", date: "2026-12-17", location: "Library reading room" },
+      { ...foundAirPods, title: "Found a leather shoulder bag", description: "Leather tote left beside the study tables.", category: "Bags", date: "2026-12-18", location: "Library reading room" }
+    ],
+    [
+      { ...lostEarbuds, title: "Lost over-ear headphones", description: "Black padded headset with a coiled cable.", category: "Electronics", date: "2026-12-17", location: "Media lab" },
+      { ...foundAirPods, title: "Found over-ear headphones", description: "Black padded headphones with a coiled cable.", category: "Electronics", date: "2026-12-18", location: "Media lab" }
+    ]
+  ];
+
+  for (const [lost, found] of pairs) {
+    assert.ok(scoreMatch(lost, found).pct >= 60, `${lost.title} should match ${found.title} at 60% or higher`);
+  }
+});
+
+test("does not suggest matches for the new umbrella and notebook reports", () => {
+  const lostItems = [
+    { ...lostEarbuds, title: "Lost black folding umbrella", description: "Compact umbrella with a hooked handle.", category: "Other" },
+    { ...lostEarbuds, title: "Lost spiral notebook", description: "White spiral notebook with lecture notes inside.", category: "Books & notes" }
+  ];
+  const foundItems = [
+    { ...foundAirPods, title: "Navy wool scarf", description: "A soft knitted scarf left folded on a chair.", category: "Clothing" },
+    { ...foundAirPods, title: "Found a leather shoulder bag", description: "Leather tote left beside the study tables.", category: "Bags" },
+    { ...foundAirPods, title: "Found over-ear headphones", description: "Black padded headphones with a coiled cable.", category: "Electronics" }
+  ];
+
+  for (const lost of lostItems) {
+    assert.deepEqual(findMatches(lost, [lost, ...foundItems]), [], `${lost.title} should remain unmatched`);
+  }
+});
+
 test("does not confuse over-ear headphones with small earbuds", () => {
   const foundHeadphones = { ...foundAirPods, title: "Found over-ear headphones", description: "Black padded headset", category: "Electronics" };
   assert.equal(scoreMatch(lostEarbuds, foundHeadphones).pct, 0);

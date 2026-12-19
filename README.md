@@ -58,7 +58,7 @@ sitemap.xml                 Static site map
 .github/workflows/deploy.yml  GitHub Pages deployment workflow
 ```
 
-The demo board includes illustrated notes for earbuds, a scarf, a bottle, shoes, a watch, a camera, sunglasses, bags, and headphones. Each of the 15 demo cards has its own local JPG from `images/`, downloaded from [Unsplash](https://unsplash.com/license). Existing saved boards get only missing demo records, and demo photos are refreshed without changing post status; existing user posts are kept.
+The demo board includes 12 lost reports and 8 found reports, including notes for earbuds, scarves, a bottle, shoes, a watch, a camera, sunglasses, bags, headphones, an umbrella, and a notebook. Each of the 20 demo cards has its own local JPG from `images/`, downloaded from [Unsplash](https://unsplash.com/license). Existing saved boards get only missing demo records, and demo photos are refreshed without changing post status; existing user posts are kept.
 
 ## How the matching works
 

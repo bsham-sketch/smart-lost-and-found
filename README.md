@@ -36,11 +36,7 @@ Then visit `http://localhost:8000`. If the `py` launcher is not available, use `
 
 To publish on GitHub Pages, serve the repository root as static files.
 
-Run the matching and recovered-item lifecycle tests with Node.js:
 
-```sh
-node --test tests/matcher.test.js tests/lifecycle.test.js tests/pairing.test.js
-```
 
 ## Project structure
 
@@ -52,9 +48,6 @@ js/matcher.js               Pure normalization, scoring and match suggestion fun
 js/lifecycle.js             Recovered-item retention and expiry rules
 js/storage.js               Guarded localStorage helpers
 images/                     One distinct local JPG photo for every demo card
-tests/matcher.test.js       Node unit tests for matching behavior
-robots.txt                  Crawler directives
-sitemap.xml                 Static site map
 .github/workflows/deploy.yml  GitHub Pages deployment workflow
 ```
 
@@ -112,4 +105,4 @@ The matcher is intentionally explainable and pure: its functions have no DOM or 
 
 ## Deploy to GitHub Pages
 
-The included GitHub Actions workflow publishes the repository root to GitHub Pages when changes are pushed to `main` (and supports manual runs). In GitHub, enable **Settings → Pages → Build and deployment → GitHub Actions**. Before a public launch, replace the example canonical, Open Graph, and sitemap URLs in `index.html` and `sitemap.xml` with the deployed site URL.
+The included GitHub Actions workflow publishes the repository root to GitHub Pages when changes are pushed to `main` (and supports manual runs). In GitHub, enable **Settings → Pages → Build and deployment → GitHub Actions**. 

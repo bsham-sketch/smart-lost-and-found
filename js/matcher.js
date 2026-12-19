@@ -1,3 +1,5 @@
+import { pairKey } from "./pairing.js";
+
 // Matching stays deterministic and local: these small concept groups make
 // useful suggestions without sending personal reports to a remote service.
 const STOP_WORDS = new Set([
@@ -17,6 +19,7 @@ const CONCEPT_GROUPS = {
   book: ["book", "textbook", "notebook", "journal", "diary"],
   computer: ["laptop", "computer", "notebook", "macbook"],
   phone: ["phone", "mobile", "cellphone", "iphone"],
+  camera: ["camera", "cameras", "polaroid", "polaroids"],
   clothing: ["jacket", "coat", "hoodie", "sweater", "shirt", "scarf"],
   glasses: ["glasses", "spectacles", "sunglasses", "eyewear"],
   jewelry: ["ring", "bracelet", "necklace", "earring", "watch"],
@@ -167,10 +170,15 @@ export function scoreMatch(first, second) {
   return { pct: Math.min(99, Math.round(score)), reasons };
 }
 
-export function findMatches(item, items, minimum = 40) {
+export function findMatches(item, items, minimum = 40, rejectedPairKeys = new Set()) {
   if (item.status === "recovered") return [];
   return items
-    .filter((candidate) => candidate.id !== item.id && candidate.status !== "recovered" && candidate.type !== item.type)
+    .filter((candidate) =>
+      candidate.id !== item.id &&
+      candidate.status !== "recovered" &&
+      candidate.type !== item.type &&
+      !rejectedPairKeys.has(pairKey(item.id, candidate.id))
+    )
     .map((candidate) => ({ item: candidate, ...scoreMatch(item, candidate) }))
     .filter((match) => match.pct >= minimum)
     .sort((a, b) => b.pct - a.pct || b.item.createdAt.localeCompare(a.item.createdAt));

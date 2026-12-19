@@ -11,8 +11,11 @@ _Screenshot placeholder — add a screenshot of the board and report dialog here
 - Report lost or found items with a title, category, description, date, location, optional contact, and optional photo.
 - Resize uploaded photos to a maximum 480 px on the longest side and JPEG quality 0.7 before saving.
 - Search across title, description, location, and category; filter by type, category, and status; sort newest first.
-- Expand possible matches to compare confidence, evidence, photo thumbnails, and shared contact details.
-- Mark reports recovered or remove them with an in-card two-step confirmation.
+- Keep Lost and Recovered reports in separate board tabs. Found reports are stored and suggested inside the matching Lost report, without a separate Found tab.
+- Expand possible matches to compare confidence, evidence, photo thumbnails, location, date, and shared contact details.
+- Mark reports recovered with a three-second, two-click confirmation; remove them with an in-card two-step confirmation.
+- Keep recovered reports in a dedicated tab for 30 days after recovery; expired reports are automatically removed from this device when the app is open or next opened.
+- Reset local reports and the saved theme to the original demo board with the footer's two-step confirmation.
 - Start with a small demo board, including a strong Apple earbuds/AirPods match.
 - Open item details by selecting a card, its photo, or its title; card action buttons remain independent.
 - Start in dark mode, with an optional light theme. Theme preference and board posts persist locally.
@@ -33,10 +36,10 @@ Then visit `http://localhost:8000`. If the `py` launcher is not available, use `
 
 To publish on GitHub Pages, serve the repository root as static files.
 
-Run the matching unit tests with Node.js:
+Run the matching and recovered-item lifecycle tests with Node.js:
 
 ```sh
-node --test tests/matcher.test.js
+node --test tests/matcher.test.js tests/lifecycle.test.js tests/pairing.test.js
 ```
 
 ## Project structure
@@ -46,6 +49,7 @@ index.html                  Semantic page, report dialog, metadata and app shell
 css/styles.css              Design tokens, responsive layout, light/dark themes
 js/app.js                   Rendering, form, filters, storage coordination and events
 js/matcher.js               Pure normalization, scoring and match suggestion functions
+js/lifecycle.js             Recovered-item retention and expiry rules
 js/storage.js               Guarded localStorage helpers
 images/                     One distinct local JPG photo for every demo card
 tests/matcher.test.js       Node unit tests for matching behavior
@@ -54,11 +58,17 @@ sitemap.xml                 Static site map
 .github/workflows/deploy.yml  GitHub Pages deployment workflow
 ```
 
-The demo board includes illustrated notes for earbuds, a scarf, a bottle, shoes, a watch, a camera, sunglasses, bags, and headphones. Each of the 12 demo cards has its own local JPG from `images/`, downloaded from [Unsplash](https://unsplash.com/license). Existing saved boards get only missing demo records, and demo photos are refreshed without changing post status; existing user posts are kept.
+The demo board includes illustrated notes for earbuds, a scarf, a bottle, shoes, a watch, a camera, sunglasses, bags, and headphones. Each of the 15 demo cards has its own local JPG from `images/`, downloaded from [Unsplash](https://unsplash.com/license). Existing saved boards get only missing demo records, and demo photos are refreshed without changing post status; existing user posts are kept.
 
 ## How the matching works
 
-`js/matcher.js` normalizes report text by lowercasing, removing punctuation, filtering common words such as “lost”, “found”, “near”, “the”, and “my”, and applying a small plural stemmer. It maps terms to concept sets rather than requiring exact spelling. For example, “earbuds” and “AirPods” both map to `earbud`, while “AirPods” also maps to `apple`; “backpack” maps to `bag`. Independent dictionaries handle colour aliases and familiar campus locations.
+`js/matcher.js` normalizes report text by lowercasing, removing punctuation, filtering common words such as “lost”, “found”, “near”, “the”, and “my”, and applying a small plural stemmer. It maps terms to concept sets rather than requiring exact spelling. For example, “earbuds” and “AirPods” both map to `earbud`, while “AirPods” also maps to `apple`; “backpack” maps to `bag`. Independent dictionaries handle colour aliases and familiar campus locations. Camera and Polaroid terms share a camera concept so the camera demo pair can match.
+
+Suggestions are only made between a lost report and a found report; two lost reports or two found reports are never matched. Found reports are reviewed in the Lost workflow and are not listed in a separate tab. Recovered reports and rejected pairs are excluded from matching. Rejections are saved as `{ lostId, foundId }`, so rejecting one suggestion does not hide that found report from other lost reports. A lost item with no current suggestions stays active and is checked again whenever a new found report is posted.
+
+Open a possible match from a Lost card to compare its photo, percentage, reasons, location, date, and contact. **This is mine** confirms the pair after a second click within three seconds. Both records become recovered together with reciprocal `matchedWith` ids and a shared `recoveredAt` date; other possible matches involving either record disappear. The Recovered tab shows both records with their reunited partner and match percentage. **Undo** restores both reports to the Lost workflow. The standalone **Mark recovered** action remains available for a lost item resolved outside the board and affects only that one report.
+
+The board data is persisted together under one localStorage state key: items, derived matches, rejected pairs, and recovered pairs. Matches are recalculated after posts, rejections, and recovery changes. Earlier item and dismissed-pair keys are migrated on first load.
 
 The base score is a weighted sum:
 
@@ -88,6 +98,7 @@ The matcher is intentionally explainable and pure: its functions have no DOM or 
 ## Limitations
 
 - localStorage is per-browser and has limited capacity; large images are resized and quota failures are reported without discarding the current in-memory board.
+- There are no user accounts, so anyone with access to the board can confirm a match or mark an item recovered. A real version should verify ownership, for example with a question only the owner can answer.
 - A report has no identity verification, moderation, or cross-device synchronization.
 - Matching is rule-based and depends on a deliberately small synonym dictionary. It does not understand arbitrary context or image contents.
 - User-provided contact details are visible to anyone using that browser profile; avoid posting sensitive information.

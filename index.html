@@ -81,6 +81,14 @@
           </div>
           <p class="board-count" id="board-count" aria-live="polite"></p>
         </div>
+        <div class="board-tabs" id="board-tabs" role="tablist" aria-label="Lost and recovered items">
+          <button class="board-tab" id="lost-tab" type="button" role="tab" aria-controls="lost-panel" aria-selected="true" tabindex="0" data-board-tab="lost">
+            Lost <span class="board-tab-count" id="lost-count" aria-hidden="true">0</span>
+          </button>
+          <button class="board-tab" id="recovered-tab" type="button" role="tab" aria-controls="recovered-panel" aria-selected="false" tabindex="-1" data-board-tab="recovered">
+            Recovered <span class="board-tab-count" id="recovered-tab-count" aria-hidden="true">0</span>
+          </button>
+        </div>
         <div class="toolbar">
           <label class="search-box">
             <span class="visually-hidden">Search items</span>
@@ -89,14 +97,6 @@
             <kbd>/</kbd>
           </label>
           <div class="filter-group">
-            <label>
-              <span class="visually-hidden">Filter by type</span>
-              <select id="type-filter">
-                <option value="all">All posts</option>
-                <option value="lost">Lost items</option>
-                <option value="found">Found items</option>
-              </select>
-            </label>
             <label>
               <span class="visually-hidden">Filter by category</span>
               <select id="category-filter">
@@ -110,35 +110,49 @@
                 <option>Other</option>
               </select>
             </label>
-            <label>
-              <span class="visually-hidden">Filter by status</span>
-              <select id="status-filter">
-                <option value="active">Still looking</option>
-                <option value="all">All statuses</option>
-                <option value="recovered">Recovered</option>
-              </select>
-            </label>
           </div>
         </div>
-        <div class="board-grid" id="board-grid" aria-live="polite" aria-busy="false">
-          <p class="runtime-help" role="status">
-            Your browser may block the app when opened from a <code>file://</code> address. In VS Code, right-click
-            <code>index.html</code> and choose <strong>Open with Live Server</strong>. If Python is installed, you can
-            instead run <code>py -m http.server 8000</code> in this folder and visit <code>http://localhost:8000</code>.
+        <div class="board-panel" id="lost-panel" role="tabpanel" aria-labelledby="lost-tab" tabindex="0">
+          <div class="board-grid" id="lost-grid" aria-live="polite" aria-busy="false">
+            <p class="runtime-help" role="status">
+              Your browser may block the app when opened from a <code>file://</code> address. In VS Code, right-click
+              <code>index.html</code> and choose <strong>Open with Live Server</strong>. If Python is installed, you can
+              instead run <code>py -m http.server 8000</code> in this folder and visit <code>http://localhost:8000</code>.
+            </p>
+          </div>
+          <div class="empty-state" id="lost-empty-state" hidden>
+            <div class="empty-illustration" aria-hidden="true">⌕</div>
+            <h3>No lost items match these filters</h3>
+            <p>Try a different search, or post the first lost item.</p>
+            <button class="button button-primary" id="empty-report" type="button">Post an item</button>
+          </div>
+        </div>
+        <section class="recovered-section" id="recovered-panel" role="tabpanel" aria-labelledby="recovered-tab" tabindex="0" hidden>
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Together again</p>
+              <h2 id="recovered-title">Recovered items</h2>
+            </div>
+            <p class="board-count" id="recovered-count" aria-live="polite"></p>
+          </div>
+          <p class="recovered-note">
+            Items stay here for up to <strong id="recovered-retention-days">30</strong> days after recovery, then are removed automatically. If the board is closed, cleanup runs on your next visit.
           </p>
-        </div>
-        <div class="empty-state" id="empty-state" hidden>
-          <div class="empty-illustration" aria-hidden="true">⌕</div>
-          <h3>No notes on this page yet</h3>
-          <p>Try a different search, or add the first note to the board.</p>
-          <button class="button button-primary" id="empty-report" type="button">Post an item</button>
-        </div>
+          <div class="board-grid" id="recovered-grid" aria-live="polite" aria-busy="false" hidden></div>
+          <div class="empty-state" id="recovered-empty-state" hidden>
+            <div class="empty-illustration" aria-hidden="true">✓</div>
+            <h3>No recovered items yet</h3>
+            <p>Items you mark as recovered will be collected here.</p>
+          </div>
+        </section>
       </section>
     </main>
 
     <footer class="site-footer">
       <a class="brand footer-brand" href="#"><span class="brand-mark" aria-hidden="true">⌁</span><span>backtrack<span class="brand-period">.</span></span></a>
       <p>Made for the things that matter to you.</p>
+      <a class="reset-demo-link" id="reset-demo-data" href="#reset-demo-data" aria-label="Reset demo data">Reset demo data</a>
+      <span class="visually-hidden" id="reset-feedback" aria-live="polite"></span>
       <span class="privacy-note"><span aria-hidden="true">●</span> Your posts stay on this device</span>
     </footer>
 
@@ -224,7 +238,7 @@
           <span class="category-pill" id="details-category"></span>
           <p class="details-description" id="details-description"></p>
           <dl class="details-facts">
-            <div><dt>Date</dt><dd id="details-date"></dd></div>
+            <div><dt id="details-date-label">Date</dt><dd id="details-date"></dd></div>
             <div><dt>Last seen</dt><dd id="details-location"></dd></div>
             <div><dt>Contact</dt><dd id="details-contact"></dd></div>
           </dl>
@@ -235,30 +249,37 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <template id="item-card-template">
-      <article class="item-card">
-        <div class="card-photo-wrap">
-          <button class="card-image-button" type="button"></button>
-          <div class="card-topline"><span class="item-kind"></span><span class="item-date"></span></div>
-        </div>
-        <div class="card-content">
-          <span class="category-pill"></span>
-          <h3 class="item-title"><button class="card-title-button" type="button"></button></h3>
-          <p class="item-description"></p>
-          <p class="item-location"><span aria-hidden="true">⌖</span> <span class="location-text"></span></p>
-          <div class="card-footer">
-            <button class="matches-toggle" type="button" aria-expanded="false"></button>
-            <div class="card-actions">
-              <button class="recover-button" type="button"></button>
-              <button class="delete-button" type="button" aria-label="Delete item" title="Delete item">×</button>
+      <article class="item-card card">
+        <div class="card-front">
+          <div class="card-photo-wrap">
+            <button class="card-image-button" type="button"></button>
+            <div class="card-topline"><span class="item-kind"></span><span class="item-date"></span></div>
+          </div>
+          <div class="card-content">
+            <span class="category-pill"></span>
+            <h3 class="item-title"><button class="card-title-button" type="button"></button></h3>
+            <p class="item-description"></p>
+            <p class="item-location"><span aria-hidden="true">⌖</span> <span class="location-text"></span></p>
+            <div class="reunion-summary" hidden>
+              <span class="reunion-badge"></span>
+              <p class="reunion-description"></p>
+            </div>
+            <div class="card-footer">
+              <button class="matches-toggle" type="button" aria-expanded="false"></button>
+              <div class="card-actions">
+                <button class="recover-button" type="button"></button>
+                <button class="undo-button" type="button" hidden>Undo</button>
+                <button class="delete-button" type="button" aria-label="Delete item" title="Delete item">×</button>
+              </div>
+            </div>
+            <div class="delete-confirm" hidden>
+              <span>Remove this note?</span>
+              <button class="delete-cancel" type="button">Keep it</button>
+              <button class="delete-confirm-button" type="button">Remove</button>
             </div>
           </div>
-          <div class="delete-confirm" hidden>
-            <span>Remove this note?</span>
-            <button class="delete-cancel" type="button">Keep it</button>
-            <button class="delete-confirm-button" type="button">Remove</button>
-          </div>
-          <div class="match-panel" hidden></div>
         </div>
+        <section class="card-matches match-panel" hidden></section>
       </article>
     </template>
   </body>

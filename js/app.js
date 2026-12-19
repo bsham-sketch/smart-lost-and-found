@@ -1,5 +1,14 @@
 import { findMatches } from "./matcher.js";
-import { readItems, readTheme, StorageError, writeItems, writeTheme } from "./storage.js";
+import { markItemRecovered, markPairRecovered, pairKey, undoRecovery } from "./pairing.js";
+import {
+  clearStoredData,
+  readAppState,
+  readTheme,
+  StorageError,
+  writeAppState,
+  writeTheme
+} from "./storage.js";
+import { RECOVERED_RETENTION_DAYS, RECOVERED_RETENTION_MS, reconcileRecoveredItems } from "./lifecycle.js";
 
 const DEMO_ITEMS = [
   {
@@ -94,6 +103,19 @@ const DEMO_ITEMS = [
     createdAt: "2026-12-19T09:45:00.000Z"
   },
   {
+    id: "demo-lost-silver-wristwatch",
+    type: "lost",
+    title: "Lost silver wristwatch",
+    category: "Accessories",
+    description: "Minimal silver watch with a metal strap.",
+    date: "2026-12-18",
+    location: "Lecture hall",
+    contact: "watch.owner@example.edu",
+    image: "images/lost-wristwatch.jpg",
+    status: "active",
+    createdAt: "2026-12-19T11:30:00.000Z"
+  },
+  {
     id: "demo-lost-camera",
     type: "lost",
     title: "Missing compact camera",
@@ -107,6 +129,19 @@ const DEMO_ITEMS = [
     createdAt: "2026-12-19T09:15:00.000Z"
   },
   {
+    id: "demo-found-camera",
+    type: "found",
+    title: "Found a compact camera",
+    category: "Electronics",
+    description: "Black Polaroid-style camera, turned in after class.",
+    date: "2026-12-19",
+    location: "Arts building",
+    contact: "arts.office@example.edu",
+    image: "images/found-camera.jpg",
+    status: "active",
+    createdAt: "2026-12-19T11:45:00.000Z"
+  },
+  {
     id: "demo-found-sunglasses",
     type: "found",
     title: "Found black sunglasses",
@@ -118,6 +153,19 @@ const DEMO_ITEMS = [
     image: "images/sunglasses.jpg",
     status: "active",
     createdAt: "2026-12-19T08:55:00.000Z"
+  },
+  {
+    id: "demo-lost-black-sunglasses",
+    type: "lost",
+    title: "Lost black sunglasses",
+    category: "Accessories",
+    description: "Black-framed sunglasses in a hard case.",
+    date: "2026-12-17",
+    location: "Courtyard",
+    contact: "sunglasses.owner@example.edu",
+    image: "images/lost-sunglasses.jpg",
+    status: "active",
+    createdAt: "2026-12-19T11:15:00.000Z"
   },
   {
     id: "demo-lost-leather-bag",
@@ -160,9 +208,18 @@ const DEMO_ITEMS = [
   }
 ];
 
-const grid = document.querySelector("#board-grid");
-const emptyState = document.querySelector("#empty-state");
+const lostGrid = document.querySelector("#lost-grid");
+const lostEmptyState = document.querySelector("#lost-empty-state");
 const count = document.querySelector("#board-count");
+const recoveredGrid = document.querySelector("#recovered-grid");
+const recoveredEmptyState = document.querySelector("#recovered-empty-state");
+const recoveredCount = document.querySelector("#recovered-count");
+const lostTab = document.querySelector("#lost-tab");
+const recoveredTab = document.querySelector("#recovered-tab");
+const lostPanel = document.querySelector("#lost-panel");
+const recoveredPanel = document.querySelector("#recovered-panel");
+const lostTabCount = document.querySelector("#lost-count");
+const recoveredTabCount = document.querySelector("#recovered-tab-count");
 const dialog = document.querySelector("#report-dialog");
 const detailsDialog = document.querySelector("#details-dialog");
 const form = document.querySelector("#report-form");
@@ -172,14 +229,18 @@ const toast = document.querySelector("#toast");
 const template = document.querySelector("#item-card-template");
 const filters = {
   search: document.querySelector("#search-input"),
-  type: document.querySelector("#type-filter"),
-  category: document.querySelector("#category-filter"),
-  status: document.querySelector("#status-filter")
+  category: document.querySelector("#category-filter")
 };
-let items = [];
+let store = { items: [], matches: [], rejectedPairs: [], recoveredPairs: [] };
 let toastTimer;
 let previewUrl = "";
 let detailsReturnScrollY = 0;
+let recoveredCleanupTimer;
+let resetConfirmTimer;
+let selectedBoardTab = "lost";
+const recoveryConfirmTimers = new WeakMap();
+const pairConfirmTimers = new WeakMap();
+let openCardId = null;
 
 function createId() {
   return globalThis.crypto?.randomUUID?.() || `item-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -217,15 +278,19 @@ function setError(name, message) {
 
 function visibleItems() {
   const query = filters.search.value.trim().toLocaleLowerCase();
-  return [...items]
-    .filter((item) => filters.status.value === "all" || item.status === filters.status.value)
-    .filter((item) => filters.type.value === "all" || item.type === filters.type.value)
+  return [...store.items]
     .filter((item) => filters.category.value === "all" || item.category === filters.category.value)
     .filter((item) => !query || [item.title, item.description, item.location, item.category].join(" ").toLocaleLowerCase().includes(query))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-function makeMatchCard(match) {
+function displayTitle(item) {
+  if (item.status !== "recovered") return item.title;
+  const title = item.title.replace(/^(?:lost|missing|found|recovered)\b[\s:–-]*/i, "").trim();
+  return `Recovered ${title || item.title}`;
+}
+
+function makeMatchCard(match, item) {
   const section = document.createElement("article");
   section.className = "match-result";
   const image = match.item.image
@@ -247,6 +312,12 @@ function makeMatchCard(match) {
     </div>
     <div class="reason-list">${reasons}</div>
     ${match.item.contact ? `<p class="match-contact"><span>Reach out</span> <a href="${contactHref(match.item.contact)}">${escapeText(match.item.contact)}</a></p>` : `<p class="match-contact">No contact details shared</p>`}
+    <div class="match-actions">
+      <button class="pair-confirm-button" type="button" data-match-id="${escapeText(match.item.id)}" data-match-pct="${match.pct}">
+        ${item.type === "lost" ? "This is mine" : "This is the owner"}
+      </button>
+      <button class="pair-dismiss-button" type="button" data-match-id="${escapeText(match.item.id)}">Not a match</button>
+    </div>
   `;
   return section;
 }
@@ -263,14 +334,17 @@ function renderCard(item, matches) {
   const card = fragment.querySelector(".item-card");
   card.dataset.id = item.id;
   card.classList.add(`is-${item.type}`);
-  if (item.status === "recovered") card.classList.add("is-recovered");
-  const photoWrap = card.querySelector(".card-photo-wrap");
+  const isOpen = openCardId === item.id;
+  card.classList.toggle("is-open", isOpen);
+  const isRecovered = item.status === "recovered";
+  if (isRecovered) card.classList.add("is-recovered");
   const imageButton = card.querySelector(".card-image-button");
-  imageButton.setAttribute("aria-label", `View details for ${item.title}`);
+  const title = displayTitle(item);
+  imageButton.setAttribute("aria-label", `View details for ${title}`);
   if (item.image) {
     const image = document.createElement("img");
     image.src = item.image;
-    image.alt = `Photo of ${item.title}`;
+    image.alt = `Photo of ${title}`;
     image.width = 720;
     image.height = 520;
     image.loading = "lazy";
@@ -282,32 +356,84 @@ function renderCard(item, matches) {
     placeholder.textContent = item.type === "lost" ? "↗" : "⌁";
     imageButton.append(placeholder);
   }
-  card.querySelector(".item-kind").textContent = item.type === "lost" ? "Lost" : "Found";
-  card.querySelector(".item-date").textContent = formatDate(item.date);
+  card.querySelector(".item-kind").textContent = isRecovered
+    ? "Recovered"
+    : item.type === "lost" && matches.length
+      ? "Found here"
+      : item.type === "lost" ? "Lost" : "Found";
+  card.querySelector(".item-date").textContent = formatDate(isRecovered ? (item.recoveredAt?.slice(0, 10) || item.date) : item.date);
   card.querySelector(".category-pill").textContent = item.category;
   const titleButton = card.querySelector(".card-title-button");
-  titleButton.textContent = item.title;
+  titleButton.textContent = title;
   card.querySelector(".item-description").textContent = item.description;
   card.querySelector(".location-text").textContent = item.location;
 
   const matchButton = card.querySelector(".matches-toggle");
-  matchButton.textContent = matches.length
-    ? `${matches.length} possible ${matches.length === 1 ? "match" : "matches"}`
-    : "No possible matches yet";
-  matchButton.disabled = matches.length === 0;
-  matchButton.setAttribute("aria-label", matches.length ? `${matchButton.textContent}; show matches for ${item.title}` : matchButton.textContent);
-  const panel = card.querySelector(".match-panel");
-  matches.forEach((match) => panel.append(makeMatchCard(match)));
-  if (matches.length) {
-    const intro = document.createElement("p");
-    intro.className = "match-panel-intro";
-    intro.textContent = "These notes might belong together. Compare the details before reaching out.";
-    panel.prepend(intro);
-  }
+  const matchPanel = card.querySelector(".card-matches");
+  const matchPanelId = `match-panel-${String(item.id).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  const matchHeadingId = `${matchPanelId}-heading`;
+  matchPanel.id = matchPanelId;
+  matchPanel.hidden = !isOpen;
+  matchPanel.setAttribute("aria-labelledby", matchHeadingId);
+  matchButton.textContent = isRecovered
+    ? "Recovered"
+    : matches.length
+      ? `${matches.length} possible ${matches.length === 1 ? "match" : "matches"}`
+      : "No matches yet";
+  matchButton.disabled = isRecovered || matches.length === 0;
+  matchButton.setAttribute("aria-controls", matchPanelId);
+  matchButton.setAttribute("aria-expanded", String(isOpen));
+  matchButton.classList.toggle("is-recovered-status", isRecovered);
+  matchButton.classList.toggle("is-no-match", !isRecovered && matches.length === 0);
+  matchButton.setAttribute("aria-label", isRecovered
+    ? `Recovered item: ${title}`
+    : matches.length
+      ? `${isOpen ? "Hide" : "Show"} possible ${item.type === "lost" ? "finds" : "owners"} for ${item.title}`
+      : matchButton.textContent);
+  const matchHeader = document.createElement("div");
+  matchHeader.className = "match-view-header";
+  const backButton = document.createElement("button");
+  backButton.className = "match-back-button";
+  backButton.type = "button";
+  backButton.setAttribute("aria-label", "Back to item card");
+  backButton.textContent = "← Back";
+  const closeButton = document.createElement("button");
+  closeButton.className = "match-close-button";
+  closeButton.type = "button";
+  closeButton.setAttribute("aria-label", `Close possible ${item.type === "lost" ? "finds" : "owners"}`);
+  closeButton.textContent = "×";
+  const matchHeading = document.createElement("h3");
+  matchHeading.className = "match-panel-title";
+  matchHeading.id = matchHeadingId;
+  matchHeading.textContent = item.type === "lost" ? "Possible finds" : "Possible owners";
+  matchHeader.append(backButton, matchHeading, closeButton);
+  const matchList = document.createElement("div");
+  matchList.className = "match-list";
+  matches.forEach((match) => matchList.append(makeMatchCard(match, item)));
+  matchPanel.append(matchHeader, matchList);
   const recover = card.querySelector(".recover-button");
-  recover.textContent = item.status === "recovered" ? "Recovered" : "Mark recovered";
-  recover.disabled = item.status === "recovered";
+  recover.hidden = isRecovered;
+  recover.textContent = "Mark recovered";
+  recover.disabled = isRecovered;
   recover.setAttribute("aria-label", `${recover.textContent}: ${item.title}`);
+  const undo = card.querySelector(".undo-button");
+  undo.hidden = !isRecovered;
+  undo.setAttribute("aria-label", `Undo recovery for ${item.title}`);
+  const reunionSummary = card.querySelector(".reunion-summary");
+  if (isRecovered) {
+    const partner = item.matchedWith && store.items.find((entry) => entry.id === item.matchedWith);
+    const badge = reunionSummary.querySelector(".reunion-badge");
+    const description = reunionSummary.querySelector(".reunion-description");
+    const recoveredDate = formatDate((item.recoveredAt?.slice(0, 10) || item.date));
+    if (partner && Number.isFinite(item.matchedPct)) {
+      badge.textContent = `Reunited · ${item.matchedPct}% match`;
+      description.textContent = `Reunited with '${partner.title}' on ${recoveredDate}`;
+    } else {
+      badge.textContent = "Recovered";
+      description.textContent = `Marked recovered on ${recoveredDate}`;
+    }
+    reunionSummary.hidden = false;
+  }
   return fragment;
 }
 
@@ -318,7 +444,7 @@ function showItemDetails(item) {
   if (item.image) {
     const image = document.createElement("img");
     image.src = item.image;
-    image.alt = `Full photo of ${item.title}`;
+    image.alt = `Full photo of ${displayTitle(item)}`;
     image.width = 720;
     image.height = 520;
     imageFrame.append(image);
@@ -333,10 +459,11 @@ function showItemDetails(item) {
   type.textContent = item.type === "lost" ? "Lost item" : "Found item";
   type.dataset.type = item.type;
   document.querySelector("#details-status").textContent = item.status === "recovered" ? "Recovered" : "Still looking";
-  document.querySelector("#details-title").textContent = item.title;
+  document.querySelector("#details-title").textContent = displayTitle(item);
   document.querySelector("#details-category").textContent = item.category;
   document.querySelector("#details-description").textContent = item.description;
-  document.querySelector("#details-date").textContent = formatDate(item.date);
+  document.querySelector("#details-date-label").textContent = item.status === "recovered" ? "Recovered on" : "Date";
+  document.querySelector("#details-date").textContent = formatDate(item.status === "recovered" ? (item.recoveredAt?.slice(0, 10) || item.date) : item.date);
   document.querySelector("#details-location").textContent = item.location;
 
   const contact = document.querySelector("#details-contact");
@@ -353,30 +480,248 @@ function showItemDetails(item) {
   document.querySelector("#details-close").focus({ preventScroll: true });
 }
 
+function findRenderedCard(itemId) {
+  return [...document.querySelectorAll(".item-card")].find((card) => card.dataset.id === itemId) || null;
+}
+
+function openMatchView(itemId) {
+  openCardId = itemId;
+  render();
+  findRenderedCard(itemId)?.querySelector(".match-back-button")?.focus({ preventScroll: true });
+}
+
+function closeMatchView(returnFocus = true) {
+  if (!openCardId) return;
+  const closedCardId = openCardId;
+  openCardId = null;
+  render();
+  if (returnFocus) {
+    findRenderedCard(closedCardId)?.querySelector(".matches-toggle")?.focus({ preventScroll: true });
+  }
+}
+
+function deriveStore(nextStore) {
+  const rejectedPairKeys = new Set(nextStore.rejectedPairs.map(({ lostId, foundId }) => pairKey(lostId, foundId)));
+  const matches = [];
+  for (const lostItem of nextStore.items.filter((item) => item.type === "lost")) {
+    for (const match of findMatches(lostItem, nextStore.items, 40, rejectedPairKeys)) {
+      matches.push({ lostId: lostItem.id, foundId: match.item.id, pct: match.pct, reasons: match.reasons });
+    }
+  }
+  const recoveredPairs = nextStore.items
+    .filter((item) => item.type === "lost" && item.status === "recovered" && item.matchedWith)
+    .flatMap((lostItem) => {
+      const foundItem = nextStore.items.find((item) =>
+        item.id === lostItem.matchedWith &&
+        item.type === "found" &&
+        item.status === "recovered" &&
+        item.matchedWith === lostItem.id
+      );
+      return foundItem ? [{
+        lostId: lostItem.id,
+        foundId: foundItem.id,
+        recoveredAt: lostItem.recoveredAt,
+        matchedPct: lostItem.matchedPct
+      }] : [];
+    });
+  return { ...nextStore, matches, recoveredPairs };
+}
+
 function render() {
   const shown = visibleItems();
-  const matchesById = new Map(items.map((item) => [item.id, []]));
-  for (const lostItem of items.filter((item) => item.type === "lost")) {
-    for (const match of findMatches(lostItem, items)) {
-      matchesById.get(lostItem.id).push(match);
-      matchesById.get(match.item.id).push({ item: lostItem, pct: match.pct, reasons: match.reasons });
+  store = deriveStore(store);
+  if (openCardId) {
+    const openItem = store.items.find((item) => item.id === openCardId);
+    if (!openItem || openItem.status === "recovered" || !shown.some((item) => item.id === openCardId)) {
+      openCardId = null;
     }
+  }
+  const lostShown = shown.filter((item) => item.status !== "recovered" && item.type === "lost");
+  const recoveredShown = shown
+    .filter((item) => item.status === "recovered")
+    .sort((a, b) => Date.parse(b.recoveredAt || b.date) - Date.parse(a.recoveredAt || a.date));
+  const matchesById = new Map(store.items.map((item) => [item.id, []]));
+  for (const match of store.matches) {
+    const lostItem = store.items.find((item) => item.id === match.lostId);
+    const foundItem = store.items.find((item) => item.id === match.foundId);
+    if (!lostItem || !foundItem) continue;
+    matchesById.get(lostItem.id).push({ item: foundItem, pct: match.pct, reasons: match.reasons });
+    matchesById.get(foundItem.id).push({ item: lostItem, pct: match.pct, reasons: match.reasons });
   }
   for (const matches of matchesById.values()) {
     matches.sort((a, b) => b.pct - a.pct || b.item.createdAt.localeCompare(a.item.createdAt));
   }
-  grid.replaceChildren(...shown.map((item) => renderCard(item, matchesById.get(item.id) || [])));
-  emptyState.hidden = shown.length > 0;
-  grid.hidden = shown.length === 0;
-  const recoveredCount = items.filter((item) => item.status === "recovered").length;
-  count.textContent = `${shown.length} ${shown.length === 1 ? "note" : "notes"}${recoveredCount && filters.status.value === "active" ? ` · ${recoveredCount} recovered` : ""}`;
+  lostGrid.replaceChildren(...lostShown.map((item) => renderCard(item, matchesById.get(item.id) || [])));
+  recoveredGrid.replaceChildren(...recoveredShown.map((item) => renderCard(item, matchesById.get(item.id) || [])));
+  lostTabCount.textContent = String(lostShown.length);
+  recoveredTabCount.textContent = String(recoveredShown.length);
+  lostTab.setAttribute("aria-label", `Lost, ${lostShown.length} items`);
+  recoveredTab.setAttribute("aria-label", `Recovered, ${recoveredShown.length} items`);
+  recoveredCount.textContent = `${recoveredShown.length} ${recoveredShown.length === 1 ? "item" : "items"}`;
+  lostGrid.hidden = lostShown.length === 0;
+  lostEmptyState.hidden = lostShown.length > 0;
+  recoveredGrid.hidden = recoveredShown.length === 0;
+  recoveredEmptyState.hidden = recoveredShown.length > 0;
+  selectBoardTab(selectedBoardTab);
 }
 
-function saveNext(nextItems, successMessage) {
-  try {
-    writeItems(nextItems);
-    items = nextItems;
+function selectBoardTab(tab, focus = false) {
+  if (tab === "found") tab = "lost";
+  if (tab !== selectedBoardTab && openCardId) {
+    const openCard = findRenderedCard(openCardId);
+    if (openCard) {
+      openCard.classList.remove("is-open");
+      openCard.querySelector(".card-matches").hidden = true;
+      const matchButton = openCard.querySelector(".matches-toggle");
+      matchButton.setAttribute("aria-expanded", "false");
+      const item = store.items.find((entry) => entry.id === openCardId);
+      if (item) {
+        matchButton.setAttribute("aria-label", `Show possible ${item.type === "lost" ? "finds" : "owners"} for ${item.title}`);
+      }
+    }
+    openCardId = null;
+  }
+  selectedBoardTab = tab;
+  const tabs = { lost: lostTab, recovered: recoveredTab };
+  const panels = { lost: lostPanel, recovered: recoveredPanel };
+  Object.entries(tabs).forEach(([name, button]) => {
+    const selected = name === tab;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    panels[name].hidden = !selected;
+  });
+  const visibleCount = Number(tabs[tab].querySelector(".board-tab-count").textContent);
+  const label = tab === "lost" ? "lost item" : "recovered item";
+  count.textContent = `${visibleCount} ${label}${visibleCount === 1 ? "" : "s"}`;
+  if (focus) tabs[tab].focus();
+}
+
+function resetRecoveryButton(button, title) {
+  const timer = recoveryConfirmTimers.get(button);
+  if (timer) window.clearTimeout(timer);
+  recoveryConfirmTimers.delete(button);
+  button.removeAttribute("data-confirming");
+  button.classList.remove("is-confirming");
+  button.textContent = "Mark recovered";
+  button.setAttribute("aria-label", `Mark recovered: ${title}`);
+}
+
+function requestRecoveryConfirmation(button, title) {
+  button.dataset.confirming = "true";
+  button.classList.add("is-confirming");
+  button.textContent = "Tap again to confirm";
+  button.setAttribute("aria-label", `Tap again to confirm recovery of ${title}`);
+  const timer = window.setTimeout(() => {
+    if (button.isConnected) resetRecoveryButton(button, title);
+  }, 3000);
+  recoveryConfirmTimers.set(button, timer);
+}
+
+function resetPairConfirmation(button, label) {
+  const timer = pairConfirmTimers.get(button);
+  if (timer) window.clearTimeout(timer);
+  pairConfirmTimers.delete(button);
+  button.removeAttribute("data-confirming");
+  button.textContent = label;
+}
+
+function requestPairConfirmation(button, label) {
+  button.dataset.confirming = "true";
+  button.textContent = "Tap again to confirm";
+  const timer = window.setTimeout(() => {
+    if (button.isConnected) resetPairConfirmation(button, label);
+  }, 3000);
+  pairConfirmTimers.set(button, timer);
+}
+
+function dismissPair(itemId, matchedItemId) {
+  const item = store.items.find((entry) => entry.id === itemId);
+  const matchedItem = store.items.find((entry) => entry.id === matchedItemId);
+  if (!item || !matchedItem) return;
+  const lostId = item.type === "lost" ? item.id : matchedItem.id;
+  const foundId = item.type === "found" ? item.id : matchedItem.id;
+  const rejectedPairs = [...store.rejectedPairs];
+  if (!rejectedPairs.some((pair) => pairKey(pair.lostId, pair.foundId) === pairKey(lostId, foundId))) {
+    rejectedPairs.push({ lostId, foundId });
+  }
+  const nextStore = deriveStore({ ...store, rejectedPairs });
+  const remaining = nextStore.matches.filter((pair) =>
+    item.type === "lost" ? pair.lostId === itemId : pair.foundId === itemId
+  );
+  const closePanel = openCardId === itemId && remaining.length === 0;
+  const previouslyOpen = openCardId;
+  if (closePanel) openCardId = null;
+  if (!saveStore(nextStore, null)) {
+    openCardId = previouslyOpen;
     render();
+    return;
+  }
+  const card = findRenderedCard(itemId);
+  if (closePanel) {
+    card?.querySelector(".matches-toggle")?.focus({ preventScroll: true });
+  } else if (openCardId === itemId) {
+    card?.querySelector(".pair-confirm-button")?.focus({ preventScroll: true });
+  }
+}
+
+function resetDemoData() {
+  const link = document.querySelector("#reset-demo-data");
+  const status = document.querySelector("#reset-feedback");
+  if (link.dataset.confirming !== "true") {
+    link.dataset.confirming = "true";
+    link.textContent = "Tap again to reset";
+    link.setAttribute("aria-label", "Tap again to reset demo data");
+    status.textContent = "Tap again within 3 seconds to clear saved posts and reload the demo board.";
+    window.clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = window.setTimeout(() => {
+      link.removeAttribute("data-confirming");
+      link.textContent = "Reset demo data";
+      link.setAttribute("aria-label", "Reset demo data");
+      status.textContent = "";
+    }, 3000);
+    return;
+  }
+
+  window.clearTimeout(resetConfirmTimer);
+  try {
+    clearStoredData();
+    window.location.reload();
+  } catch (error) {
+    link.removeAttribute("data-confirming");
+    link.textContent = "Reset demo data";
+    link.setAttribute("aria-label", "Reset demo data");
+    status.textContent = "";
+    showToast(error instanceof StorageError ? error.message : "Saved posts could not be reset.");
+  }
+}
+
+function scheduleRecoveredCleanup() {
+  window.clearTimeout(recoveredCleanupTimer);
+  const nextExpiry = store.items.reduce((soonest, item) => {
+    if (item.status !== "recovered") return soonest;
+    const recoveredAt = Date.parse(item.recoveredAt);
+    return Number.isFinite(recoveredAt) ? Math.min(soonest, recoveredAt + RECOVERED_RETENTION_MS) : soonest;
+  }, Infinity);
+  if (!Number.isFinite(nextExpiry)) return;
+
+  const delay = Math.min(Math.max(0, nextExpiry - Date.now() + 1), 2_147_000_000);
+  recoveredCleanupTimer = window.setTimeout(() => {
+    const result = reconcileRecoveredItems(store.items);
+    if (result.changed) {
+      saveNext(result.items, result.expiredCount ? "Expired recovered items were removed from this device." : null);
+    } else {
+      scheduleRecoveredCleanup();
+    }
+  }, delay);
+}
+
+function saveStore(nextStore, successMessage) {
+  try {
+    const preparedStore = deriveStore(nextStore);
+    writeAppState(preparedStore);
+    store = preparedStore;
+    render();
+    scheduleRecoveredCleanup();
     if (successMessage) showToast(successMessage);
     return true;
   } catch (error) {
@@ -384,6 +729,10 @@ function saveNext(nextItems, successMessage) {
     showToast(message);
     return false;
   }
+}
+
+function saveNext(nextItems, successMessage) {
+  return saveStore({ ...store, items: nextItems }, successMessage);
 }
 
 function showDialog() {
@@ -485,7 +834,8 @@ async function submitReport(event) {
       status: "active",
       createdAt: new Date().toISOString()
     };
-    const saved = saveNext([item, ...items], null);
+    selectBoardTab(item.type);
+    const saved = saveNext([item, ...store.items], null);
     if (saved) {
       dialog.close();
       form.reset();
@@ -502,18 +852,71 @@ async function submitReport(event) {
 function handleGridClick(event) {
   const card = event.target.closest(".item-card");
   if (!card) return;
-  const item = items.find((entry) => entry.id === card.dataset.id);
+  const item = store.items.find((entry) => entry.id === card.dataset.id);
   if (!item) return;
   if (event.target.closest(".card-image-button, .card-title-button")) {
     showItemDetails(item);
+  } else if (event.target.closest(".match-back-button, .match-close-button")) {
+    closeMatchView();
   } else if (event.target.closest(".matches-toggle")) {
-    const button = card.querySelector(".matches-toggle");
-    const panel = card.querySelector(".match-panel");
-    const expanded = button.getAttribute("aria-expanded") === "true";
-    button.setAttribute("aria-expanded", String(!expanded));
-    panel.hidden = expanded;
+    if (openCardId === item.id) closeMatchView();
+    else openMatchView(item.id);
+  } else if (event.target.closest(".pair-dismiss-button")) {
+    dismissPair(item.id, event.target.closest(".pair-dismiss-button").dataset.matchId);
+  } else if (event.target.closest(".pair-confirm-button")) {
+    const button = event.target.closest(".pair-confirm-button");
+    const matchedItem = store.items.find((entry) => entry.id === button.dataset.matchId);
+    if (!matchedItem) {
+      showToast("That suggested item is no longer available.");
+      return;
+    }
+    const label = item.type === "lost" ? "This is mine" : "This is the owner";
+    if (button.dataset.confirming !== "true") {
+      requestPairConfirmation(button, label);
+      return;
+    }
+    const timer = pairConfirmTimers.get(button);
+    if (timer) window.clearTimeout(timer);
+    pairConfirmTimers.delete(button);
+    try {
+      const lost = item.type === "lost" ? item : matchedItem;
+      const found = item.type === "found" ? item : matchedItem;
+      const nextItems = markPairRecovered(store.items, lost.id, found.id, new Date().toISOString(), Number(button.dataset.matchPct));
+      const saved = saveNext(nextItems, "Marked as recovered");
+      if (saved) selectBoardTab("recovered");
+      else resetPairConfirmation(button, label);
+    } catch (error) {
+      resetPairConfirmation(button, label);
+      showToast(error.message || "This pair could not be marked recovered.");
+    }
   } else if (event.target.closest(".recover-button") && item.status !== "recovered") {
-    saveNext(items.map((entry) => entry.id === item.id ? { ...entry, status: "recovered" } : entry), "Marked as recovered. Thanks for helping it find its way.");
+    const button = card.querySelector(".recover-button");
+    if (button.dataset.confirming !== "true") {
+      requestRecoveryConfirmation(button, item.title);
+      return;
+    }
+    const timer = recoveryConfirmTimers.get(button);
+    if (timer) window.clearTimeout(timer);
+    recoveryConfirmTimers.delete(button);
+    let saved = false;
+    try {
+      saved = saveNext(markItemRecovered(store.items, item.id, new Date().toISOString()), "Marked as recovered");
+    } catch (error) {
+      showToast(error.message || "This item could not be marked recovered.");
+    }
+    if (saved) selectBoardTab("recovered");
+    else resetRecoveryButton(button, item.title);
+  } else if (event.target.closest(".undo-button") && item.status === "recovered") {
+    const restoresPair = Boolean(item.matchedWith && store.items.some((entry) => entry.id === item.matchedWith));
+    try {
+      const saved = saveNext(
+        undoRecovery(store.items, item.id),
+        restoresPair ? "Both items returned to Lost and Found." : "Item returned to its original tab."
+      );
+      if (saved) selectBoardTab(item.type);
+    } catch (error) {
+      showToast(error.message || "This item could not be restored.");
+    }
   } else if (event.target.closest(".delete-button")) {
     card.querySelector(".delete-confirm").hidden = false;
     card.querySelector(".delete-button").hidden = true;
@@ -523,7 +926,7 @@ function handleGridClick(event) {
     card.querySelector(".delete-button").hidden = false;
     card.querySelector(".delete-button").focus();
   } else if (event.target.closest(".delete-confirm-button")) {
-    saveNext(items.filter((entry) => entry.id !== item.id), "Note removed from the board.");
+    saveNext(store.items.filter((entry) => entry.id !== item.id), "Note removed from the board.");
   } else if (!event.target.closest(".card-footer, .delete-confirm, .match-panel, a, button, input, select, textarea, label")) {
     showItemDetails(item);
   }
@@ -541,33 +944,38 @@ function applyTheme(theme) {
 
 function start() {
   try {
-    const savedItems = readItems();
-    if (!savedItems) {
-      items = DEMO_ITEMS;
-      writeItems(items);
+    const savedState = readAppState();
+    if (!savedState) {
+      store = deriveStore({ ...store, items: DEMO_ITEMS });
+      writeAppState(store);
     } else {
-      const savedIds = new Set(savedItems.map((item) => item.id));
+      const savedIds = new Set(savedState.items.map((item) => item.id));
       const demoById = new Map(DEMO_ITEMS.map((item) => [item.id, item]));
       const newDemoItems = DEMO_ITEMS.filter((item) => !savedIds.has(item.id));
       let updatedSavedItems = false;
-      const refreshedItems = savedItems.map((item) => {
+      const refreshedItems = savedState.items.map((item) => {
         const demoItem = demoById.get(item.id);
         if (!demoItem || item.image === demoItem.image) return item;
         updatedSavedItems = true;
         return { ...item, image: demoItem.image };
       });
-      items = [...refreshedItems, ...newDemoItems];
-      if (newDemoItems.length || updatedSavedItems) {
+      const recovered = reconcileRecoveredItems([...refreshedItems, ...newDemoItems]);
+      store = deriveStore({
+        items: recovered.items,
+        matches: savedState.matches,
+        rejectedPairs: savedState.rejectedPairs,
+        recoveredPairs: savedState.recoveredPairs
+      });
+      if (savedState.migrated || newDemoItems.length || updatedSavedItems || recovered.changed) {
         try {
-          writeItems(items);
+          writeAppState(store);
         } catch (error) {
-          items = savedItems;
           showToast(error instanceof StorageError ? error.message : "New demo notes could not be added.");
         }
       }
     }
   } catch (error) {
-    items = DEMO_ITEMS;
+    store = deriveStore({ ...store, items: DEMO_ITEMS });
     showToast(error instanceof StorageError ? error.message : "Saved items could not be loaded.");
   }
   const savedTheme = readTheme();
@@ -577,7 +985,9 @@ function start() {
   themeButton.setAttribute("aria-label", `Switch to ${preferredTheme === "dark" ? "light" : "dark"} mode`);
   themeButton.querySelector(".theme-icon").textContent = preferredTheme === "dark" ? "☼" : "◐";
   document.querySelector('meta[name="theme-color"]').content = preferredTheme === "dark" ? "#111d2a" : "#dfe6ef";
+  document.querySelector("#recovered-retention-days").textContent = String(RECOVERED_RETENTION_DAYS);
   render();
+  scheduleRecoveredCleanup();
 }
 
 document.querySelectorAll("#open-report, #intro-report, #empty-report").forEach((button) => button.addEventListener("click", showDialog));
@@ -599,7 +1009,29 @@ detailsDialog.addEventListener("close", () => {
   rootStyle.scrollBehavior = previousBehavior;
 });
 form.addEventListener("submit", submitReport);
-grid.addEventListener("click", handleGridClick);
+lostGrid.addEventListener("click", handleGridClick);
+recoveredGrid.addEventListener("click", handleGridClick);
+document.querySelector("#board-tabs").addEventListener("click", (event) => {
+  const tab = event.target.closest("[role='tab']");
+  if (tab) selectBoardTab(tab.dataset.boardTab);
+});
+document.querySelector("#board-tabs").addEventListener("keydown", (event) => {
+  const tabOrder = ["lost", "recovered"];
+  const currentIndex = tabOrder.indexOf(selectedBoardTab);
+  const nextIndex = event.key === "ArrowRight" || event.key === "ArrowDown" ? (currentIndex + 1) % tabOrder.length
+    : event.key === "ArrowLeft" || event.key === "ArrowUp" ? (currentIndex + tabOrder.length - 1) % tabOrder.length
+      : event.key === "Home" ? 0
+        : event.key === "End" ? tabOrder.length - 1
+          : -1;
+  if (nextIndex >= 0) {
+    event.preventDefault();
+    selectBoardTab(tabOrder[nextIndex], true);
+  }
+});
+document.querySelector("#reset-demo-data").addEventListener("click", (event) => {
+  event.preventDefault();
+  resetDemoData();
+});
 Object.values(filters).forEach((control) => control.addEventListener("input", render));
 document.querySelector("#theme-toggle").addEventListener("click", () => {
   applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
@@ -619,6 +1051,11 @@ imageInput.addEventListener("change", () => {
 });
 dialog.addEventListener("close", clearImagePreview);
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && openCardId && !dialog.open && !detailsDialog.open) {
+    event.preventDefault();
+    closeMatchView();
+    return;
+  }
   if (event.key === "/" && !dialog.open && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
     event.preventDefault();
     filters.search.focus();

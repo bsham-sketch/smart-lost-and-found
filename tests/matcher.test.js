@@ -46,6 +46,27 @@ test("matches shoe and bag synonyms used in the illustrated demo cards", () => {
   assert.ok(scoreMatch(lostBag, foundBag).pct >= 80);
 });
 
+test("suggests the seeded camera, wristwatch, and sunglasses pairs", () => {
+  const pairs = [
+    [
+      { ...lostEarbuds, type: "lost", title: "Missing compact camera", description: "Small black camera with a wrist strap.", category: "Electronics", date: "2026-12-18", location: "Arts building" },
+      { ...foundAirPods, type: "found", title: "Found a compact camera", description: "Black Polaroid-style camera.", category: "Electronics", date: "2026-12-19", location: "Arts building" }
+    ],
+    [
+      { ...lostEarbuds, type: "lost", title: "Lost silver wristwatch", description: "Minimal silver watch with a metal strap.", category: "Accessories", date: "2026-12-18", location: "Lecture hall" },
+      { ...foundAirPods, type: "found", title: "Found a silver wristwatch", description: "Minimal silver watch with a metal strap.", category: "Accessories", date: "2026-12-19", location: "Lecture hall B" }
+    ],
+    [
+      { ...lostEarbuds, type: "lost", title: "Lost black sunglasses", description: "Black-framed sunglasses in a hard case.", category: "Accessories", date: "2026-12-17", location: "Courtyard" },
+      { ...foundAirPods, type: "found", title: "Found black sunglasses", description: "Black-framed sunglasses in a hard case.", category: "Accessories", date: "2026-12-18", location: "Courtyard benches" }
+    ]
+  ];
+
+  for (const [lost, found] of pairs) {
+    assert.ok(scoreMatch(lost, found).pct >= 60, `${lost.title} should match ${found.title} at 60% or higher`);
+  }
+});
+
 test("does not confuse over-ear headphones with small earbuds", () => {
   const foundHeadphones = { ...foundAirPods, title: "Found over-ear headphones", description: "Black padded headset", category: "Electronics" };
   assert.equal(scoreMatch(lostEarbuds, foundHeadphones).pct, 0);
@@ -77,6 +98,8 @@ test("different categories apply the specified penalty", () => {
 
 test("recovered reports are excluded from suggestions", () => {
   const recoveredLost = { ...lostEarbuds, status: "recovered" };
+  const recoveredFound = { ...foundAirPods, status: "recovered" };
   assert.equal(scoreMatch(recoveredLost, foundAirPods).pct, 0);
   assert.deepEqual(findMatches(recoveredLost, [recoveredLost, foundAirPods]), []);
+  assert.deepEqual(findMatches(lostEarbuds, [lostEarbuds, recoveredFound]), []);
 });

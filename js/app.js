@@ -1,7 +1,6 @@
 import { findMatches } from "./matcher.js";
 import { markItemRecovered, markPairRecovered, pairKey, undoRecovery } from "./pairing.js";
 import {
-  clearStoredData,
   readAppState,
   readTheme,
   StorageError,
@@ -301,7 +300,6 @@ let toastTimer;
 let previewUrl = "";
 let detailsReturnScrollY = 0;
 let recoveredCleanupTimer;
-let resetConfirmTimer;
 let selectedBoardTab = "lost";
 const recoveryConfirmTimers = new WeakMap();
 const pairConfirmTimers = new WeakMap();
@@ -729,36 +727,6 @@ function dismissPair(itemId, matchedItemId) {
   }
 }
 
-function resetDemoData() {
-  const link = document.querySelector("#reset-demo-data");
-  const status = document.querySelector("#reset-feedback");
-  if (link.dataset.confirming !== "true") {
-    link.dataset.confirming = "true";
-    link.textContent = "Tap again to reset";
-    link.setAttribute("aria-label", "Tap again to reset demo data");
-    status.textContent = "Tap again within 3 seconds to clear saved posts and reload the demo board.";
-    window.clearTimeout(resetConfirmTimer);
-    resetConfirmTimer = window.setTimeout(() => {
-      link.removeAttribute("data-confirming");
-      link.textContent = "Reset demo data";
-      link.setAttribute("aria-label", "Reset demo data");
-      status.textContent = "";
-    }, 3000);
-    return;
-  }
-
-  window.clearTimeout(resetConfirmTimer);
-  try {
-    clearStoredData();
-    window.location.reload();
-  } catch (error) {
-    link.removeAttribute("data-confirming");
-    link.textContent = "Reset demo data";
-    link.setAttribute("aria-label", "Reset demo data");
-    status.textContent = "";
-    showToast(error instanceof StorageError ? error.message : "Saved posts could not be reset.");
-  }
-}
 
 function scheduleRecoveredCleanup() {
   window.clearTimeout(recoveredCleanupTimer);
@@ -1092,10 +1060,6 @@ document.querySelector("#board-tabs").addEventListener("keydown", (event) => {
     event.preventDefault();
     selectBoardTab(tabOrder[nextIndex], true);
   }
-});
-document.querySelector("#reset-demo-data").addEventListener("click", (event) => {
-  event.preventDefault();
-  resetDemoData();
 });
 Object.values(filters).forEach((control) => control.addEventListener("input", render));
 document.querySelector("#theme-toggle").addEventListener("click", () => {

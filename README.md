@@ -15,7 +15,6 @@ _Screenshot placeholder — add a screenshot of the board and report dialog here
 - Expand possible matches to compare confidence, evidence, photo thumbnails, location, date, and shared contact details.
 - Mark reports recovered with a three-second, two-click confirmation; remove them with an in-card two-step confirmation.
 - Keep recovered reports in a dedicated tab for 30 days after recovery; expired reports are automatically removed from this device when the app is open or next opened.
-- Reset local reports and the saved theme to the original demo board with the footer's two-step confirmation.
 - Start with a small demo board, including a strong Apple earbuds/AirPods match.
 - Open item details by selecting a card, its photo, or its title; card action buttons remain independent.
 - Start in dark mode, with an optional light theme. Theme preference and board posts persist locally.

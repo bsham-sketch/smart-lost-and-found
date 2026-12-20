@@ -2,18 +2,18 @@
 
 Backtrack is a static, privacy-conscious campus lost-property board. Reports and resized photos stay in the browser's local storage; a small deterministic matcher suggests likely lost/found pairs without a backend or AI service.
 
-## Screenshots
+## Live demo
 
-_Screenshot placeholder — add a screenshot of the board and report dialog here._
+[Open Backtrack on Vercel](https://smart-lost-and-found-git-main-bsham-sketchs-projects.vercel.app/)
 
 ## Features
 
 - Report lost or found items with a title, category, description, date, location, optional contact, and optional photo.
 - Resize uploaded photos to a maximum 480 px on the longest side and JPEG quality 0.7 before saving.
 - Search across title, description, location, and category; filter by type, category, and status; sort newest first.
-- Keep Lost and Recovered reports in separate board tabs. Found reports are stored and suggested inside the matching Lost report, without a separate Found tab.
+- Show 12 lost-item cards in the demo. Found reports are not product cards; their photos and details appear inside the matching Lost card's Possible finds panel.
 - Expand possible matches to compare confidence, evidence, photo thumbnails, location, date, and shared contact details.
-- Mark reports recovered with a three-second, two-click confirmation; remove them with an in-card two-step confirmation.
+- Mark only the selected lost report recovered with a three-second, two-click confirmation; the suggested found report stays available for other matches. Remove reports with an in-card two-step confirmation.
 - Keep recovered reports in a dedicated tab for 30 days after recovery; expired reports are automatically removed from this device when the app is open or next opened.
 - Start with a small demo board, including a strong Apple earbuds/AirPods match.
 - Open item details by selecting a card, its photo, or its title; card action buttons remain independent.
@@ -33,11 +33,9 @@ py -m http.server 8000
 
 Then visit `http://localhost:8000`. If the `py` launcher is not available, use `python -m http.server 8000` instead. No app build, backend, or API key is required.
 
-To clear this browser's saved board and reload the original 12 lost-item demo cards, visit `http://localhost:8000/?reset=demo` once. Found reports remain available as match suggestions; the Recovered tab starts empty.
+To clear this browser's saved board and reload the original 12 lost-item demo cards, visit `http://localhost:8000/?reset=demo` once. Found reports remain available as match suggestions; the Recovered tab starts empty. The same one-time reset works on the [live demo](https://smart-lost-and-found-git-main-bsham-sketchs-projects.vercel.app/?reset=demo).
 
-To publish on GitHub Pages, serve the repository root as static files.
-
-
+Run the recovery tests with `node --test tests/pairing.test.mjs`.
 
 ## Project structure
 
@@ -48,10 +46,11 @@ js/app.js                   Rendering, form, filters, storage coordination and e
 js/matcher.js               Pure normalization, scoring and match suggestion functions
 js/lifecycle.js             Recovered-item retention and expiry rules
 js/storage.js               Guarded localStorage helpers
-images/                     One distinct local JPG photo for every demo card
+tests/pairing.test.mjs      Recovery and undo behavior tests
+images/                     Distinct local JPG photos for demo reports
 ```
 
-The demo board includes 12 lost reports and 8 found reports, including notes for earbuds, scarves, a bottle, shoes, a watch, a camera, sunglasses, bags, headphones, an umbrella, and a notebook. Each of the 20 demo cards has its own local JPG from `images/`, downloaded from [Unsplash](https://unsplash.com/license). Existing saved boards get only missing demo records, and demo photos are refreshed without changing post status; existing user posts are kept.
+The demo data contains 12 lost reports and 8 found reports. Only lost reports appear as cards; found reports appear in Possible finds panels. Each report has a local JPG from `images/`. Existing saved boards get missing demo records, and demo photos are refreshed without changing post status; existing user posts are kept unless the reset link is used.
 
 ## How the matching works
 
@@ -101,4 +100,4 @@ The matcher is intentionally explainable and pure: its functions have no DOM or 
 - Add carefully bounded fuzzy matching for misspellings and richer stemming.
 - Explore opt-in image similarity, with explicit privacy and consent controls.
 - Add a secure backend for moderated, cross-device posts and controlled contact exchange.
-- Add editing, expiry/archival policies, and pagination as the board grows.
+- Add editing, archival controls, and pagination as the board grows.

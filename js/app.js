@@ -227,7 +227,7 @@ const DEMO_ITEMS = [
     date: "2026-12-17",
     location: "Library reading room",
     contact: "backpack.owner@example.edu",
-    image: "images/lost-backpack.jpg",
+    image: "images/campus backpack.jpg",
     status: "active",
     createdAt: "2026-12-20T08:10:00.000Z"
   },
@@ -240,7 +240,7 @@ const DEMO_ITEMS = [
     date: "2026-12-17",
     location: "Media lab",
     contact: "headphones.owner@example.edu",
-    image: "images/lost-headphones.jpg",
+    image: "images/headphones.jpg",
     status: "active",
     createdAt: "2026-12-20T08:20:00.000Z"
   },

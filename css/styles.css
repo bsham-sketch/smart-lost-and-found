@@ -471,8 +471,9 @@ kbd {
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
 .card-front { min-width: 0; }
-.card.is-open .card-front { display: none; }
-.card-matches { display: none; min-width: 0; padding: 14px; }
+.card.is-open .card-front { display: block; }
+.card.is-open .card-content { display: none; }
+.card-matches { display: none; min-width: 0; padding: 14px; border-top: 1px solid var(--line); }
 .card.is-open .card-matches {
   display: block;
   animation: match-view-in 180ms ease both;
@@ -521,14 +522,16 @@ kbd {
 }
 .card-photo-wrap {
   position: relative;
-  aspect-ratio: 720 / 520;
+  height: clamp(260px, 32vw, 390px);
+  aspect-ratio: auto;
   display: grid;
   place-items: center;
   overflow: hidden;
   background: var(--amber-pale);
 }
 .is-found .card-photo-wrap { background: var(--teal-pale); }
-.card-photo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+.card-photo-wrap img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+.card-photo-wrap .card-image-button img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
 .card-image-button {
   position: absolute;
   inset: 0;
@@ -948,7 +951,7 @@ kbd {
   .search-box { min-height: 46px; }
   .search-box input { font-size: 13px; }
   .board-grid { grid-template-columns: 1fr; gap: 16px; }
-  .card-photo-wrap { height: auto; }
+  .card-photo-wrap { height: clamp(260px, 75vw, 390px); }
   .card-content { padding: 15px 16px 13px; }
   :root[data-theme="light"] .card-footer { margin: 16px -16px -13px; padding-left: 16px; }
   .item-title { font-size: 1.375rem; }

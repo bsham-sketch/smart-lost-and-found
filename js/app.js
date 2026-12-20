@@ -408,8 +408,6 @@ function renderCard(item, matches) {
     const image = document.createElement("img");
     image.src = item.image;
     image.alt = `Photo of ${title}`;
-    image.width = 720;
-    image.height = 520;
     image.loading = "lazy";
     imageButton.append(image);
   } else {
@@ -508,8 +506,6 @@ function showItemDetails(item) {
     const image = document.createElement("img");
     image.src = item.image;
     image.alt = `Full photo of ${displayTitle(item)}`;
-    image.width = 720;
-    image.height = 520;
     imageFrame.append(image);
   } else {
     const placeholder = document.createElement("span");

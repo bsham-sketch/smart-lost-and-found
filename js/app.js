@@ -1,9 +1,10 @@
 import { findMatches } from "./matcher.js";
-import { markItemRecovered, markPairRecovered, pairKey, undoRecovery } from "./pairing.js";
+import { markItemRecovered, pairKey, undoRecovery } from "./pairing.js";
 import {
   readAppState,
   readTheme,
   StorageError,
+  clearSavedBoard,
   writeAppState,
   writeTheme
 } from "./storage.js";
@@ -110,7 +111,7 @@ const DEMO_ITEMS = [
     date: "2026-12-18",
     location: "Lecture hall",
     contact: "watch.owner@example.edu",
-    image: "images/lost-wristwatch.jpg",
+    image: "images/lost-wristwatch-v2.jpg",
     status: "active",
     createdAt: "2026-12-19T11:30:00.000Z"
   },
@@ -240,7 +241,7 @@ const DEMO_ITEMS = [
     date: "2026-12-17",
     location: "Media lab",
     contact: "headphones.owner@example.edu",
-    image: "images/headphones.jpg",
+    image: "images/lost-headphones.jpg",
     status: "active",
     createdAt: "2026-12-20T08:20:00.000Z"
   },
@@ -908,9 +909,7 @@ function handleGridClick(event) {
     if (timer) window.clearTimeout(timer);
     pairConfirmTimers.delete(button);
     try {
-      const lost = item.type === "lost" ? item : matchedItem;
-      const found = item.type === "found" ? item : matchedItem;
-      const nextItems = markPairRecovered(store.items, lost.id, found.id, new Date().toISOString(), Number(button.dataset.matchPct));
+      const nextItems = markItemRecovered(store.items, item.id, new Date().toISOString());
       const saved = saveNext(nextItems, "Marked as recovered");
       if (saved) selectBoardTab("recovered");
       else resetPairConfirmation(button, label);
@@ -973,6 +972,12 @@ function applyTheme(theme) {
 
 function start() {
   try {
+    const pageUrl = new URL(window.location.href);
+    if (pageUrl.searchParams.get("reset") === "demo") {
+      clearSavedBoard();
+      pageUrl.searchParams.delete("reset");
+      window.history.replaceState(null, "", `${pageUrl.pathname}${pageUrl.search}${pageUrl.hash}`);
+    }
     const savedState = readAppState();
     if (!savedState) {
       store = deriveStore({ ...store, items: DEMO_ITEMS });

@@ -2,21 +2,6 @@ export function pairKey(firstId, secondId) {
   return JSON.stringify([firstId, secondId].sort());
 }
 
-export function markPairRecovered(items, lostId, foundId, recoveredAt, matchedPct) {
-  const lost = items.find((item) => item.id === lostId);
-  const found = items.find((item) => item.id === foundId);
-  if (!lost || !found || lost.type !== "lost" || found.type !== "found" ||
-      lost.status === "recovered" || found.status === "recovered") {
-    throw new Error("Only an active lost and found pair can be reunited.");
-  }
-
-  return items.map((item) => {
-    if (item.id === lostId) return { ...item, status: "recovered", recoveredAt, matchedWith: foundId, matchedPct };
-    if (item.id === foundId) return { ...item, status: "recovered", recoveredAt, matchedWith: lostId, matchedPct };
-    return item;
-  });
-}
-
 export function markItemRecovered(items, itemId, recoveredAt) {
   const target = items.find((item) => item.id === itemId);
   if (!target || target.status === "recovered") {

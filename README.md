@@ -33,6 +33,8 @@ py -m http.server 8000
 
 Then visit `http://localhost:8000`. If the `py` launcher is not available, use `python -m http.server 8000` instead. No app build, backend, or API key is required.
 
+To clear this browser's saved board and reload the original 12 lost-item demo cards, visit `http://localhost:8000/?reset=demo` once. Found reports remain available as match suggestions; the Recovered tab starts empty.
+
 To publish on GitHub Pages, serve the repository root as static files.
 
 
@@ -57,7 +59,7 @@ The demo board includes 12 lost reports and 8 found reports, including notes for
 
 Suggestions are only made between a lost report and a found report; two lost reports or two found reports are never matched. Found reports are reviewed in the Lost workflow and are not listed in a separate tab. Recovered reports and rejected pairs are excluded from matching. Rejections are saved as `{ lostId, foundId }`, so rejecting one suggestion does not hide that found report from other lost reports. A lost item with no current suggestions stays active and is checked again whenever a new found report is posted.
 
-Open a possible match from a Lost card to compare its photo, percentage, reasons, location, date, and contact. **This is mine** confirms the pair after a second click within three seconds. Both records become recovered together with reciprocal `matchedWith` ids and a shared `recoveredAt` date; other possible matches involving either record disappear. The Recovered tab shows both records with their reunited partner and match percentage. **Undo** restores both reports to the Lost workflow. The standalone **Mark recovered** action remains available for a lost item resolved outside the board and affects only that one report.
+Open a possible match from a Lost card to compare its photo, percentage, reasons, location, date, and contact. **This is mine** confirms the selected lost report after a second click within three seconds. Only that report moves to Recovered; its suggested found report remains available for other lost reports. **Undo** restores the selected report to the Lost workflow. The standalone **Mark recovered** action also affects only the selected report.
 
 The board data is persisted together under one localStorage state key: items, derived matches, rejected pairs, and recovered pairs. Matches are recalculated after posts, rejections, and recovery changes. Earlier item and dismissed-pair keys are migrated on first load.
 

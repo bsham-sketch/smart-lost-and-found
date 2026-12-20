@@ -11,6 +11,16 @@ export class StorageError extends Error {
   }
 }
 
+export function clearSavedBoard() {
+  try {
+    localStorage.removeItem(APP_STATE_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(DISMISSED_PAIRS_KEY);
+  } catch (error) {
+    throw new StorageError("The saved board could not be reset in this browser.", error);
+  }
+}
+
 export function readAppState() {
   try {
     const savedState = localStorage.getItem(APP_STATE_KEY);
